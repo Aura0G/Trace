@@ -72,13 +72,17 @@ describe('filterAndRankNotes', () => {
   });
 
   it('is case-insensitive', () => {
-    expect(ids(filterAndRankNotes(notes, projects, { q: 'STREAMING' }))).toEqual(['n_1', 'n_2']);
-    expect(ids(filterAndRankNotes(notes, projects, { q: 'Export' }))).toEqual(['n_1', 'n_2', 'n_3']);
+    expect(ids(filterAndRankNotes(notes, projects, { q: 'STREAMING' }))).toEqual(['n_1']);
+    // Title hits tie on score and fall back to newest-first: n_2 was updated after n_1.
+    expect(ids(filterAndRankNotes(notes, projects, { q: 'Export' }))).toEqual(['n_2', 'n_1', 'n_3']);
   });
 
   it('requires every term to match somewhere (AND semantics)', () => {
     expect(ids(filterAndRankNotes(notes, projects, { q: 'export stalled' }))).toEqual(['n_2']);
-    expect(ids(filterAndRankNotes(notes, projects, { q: 'stream stalled' }))).toEqual(['n_2']);
+    // 'stream' is only in n_1, 'stalled' only in n_2 — no single note has both.
+    expect(ids(filterAndRankNotes(notes, projects, { q: 'stream stalled' }))).toEqual([]);
+    // n_2 carries 'stalled' in its title and 'rows' in its body.
+    expect(ids(filterAndRankNotes(notes, projects, { q: 'rows stalled' }))).toEqual(['n_2']);
     expect(ids(filterAndRankNotes(notes, projects, { q: 'stream compaction' }))).toEqual([]);
     expect(ids(filterAndRankNotes(notes, projects, { q: 'zebra' }))).toEqual([]);
   });
@@ -101,7 +105,7 @@ describe('filterAndRankNotes', () => {
   it('filters by project', () => {
     expect(ids(filterAndRankNotes(notes, projects, { projectId: 'p_beta' }))).toEqual(['n_5', 'n_4']);
     expect(ids(filterAndRankNotes(notes, projects, { projectId: 'p_beta', q: 'export' }))).toEqual([]);
-    expect(ids(filterAndRankNotes(notes, projects, { projectId: 'p_alpha', q: 'export' }))).toEqual(['n_1', 'n_2', 'n_3']);
+    expect(ids(filterAndRankNotes(notes, projects, { projectId: 'p_alpha', q: 'export' }))).toEqual(['n_2', 'n_1', 'n_3']);
   });
 
   it('filters by note type', () => {
@@ -129,8 +133,11 @@ describe('search over the seeded demo data', () => {
   it('finds demo notes by title and body and respects filters', () => {
     const store = new TraceStore({ filePath: null, seed: seedData(Date.parse('2026-06-01T12:00:00.000Z')) });
 
-    const titleHit = store.listNotes({ q: 'backpressure' });
+    const titleHit = store.listNotes({ q: 'stalled' });
     expect(titleHit.notes.map((n) => n.title)).toEqual(['Nightly export stalled after ~12k rows']);
+
+    const phraseHit = store.listNotes({ q: 'backpressure' });
+    expect(phraseHit.notes.map((n) => n.id)).toEqual(['nte_harbor_backpressure', 'nte_harbor_fixture']);
 
     const bodyHit = store.listNotes({ q: 'IndexedDB' });
     expect(bodyHit.notes.map((n) => n.id)).toEqual(['nte_kestrel_keys']);
