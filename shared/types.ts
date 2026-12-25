@@ -51,24 +51,6 @@ export interface Note {
   updatedAt: string;
 }
 
-export interface ProjectInput {
-  name: string;
-  description?: string | null;
-  repository?: string | null;
-}
-
-export interface NoteInput {
-  projectId: string;
-  title: string;
-  body: string;
-  type?: NoteType;
-  branch?: string | null;
-  ticket?: string | null;
-  filePath?: string | null;
-  url?: string | null;
-  nextAction?: string | null;
-}
-
 export interface NoteQuery {
   q?: string;
   projectId?: string;
@@ -83,17 +65,21 @@ export interface ResumePayload {
   projects: ProjectSummary[];
 }
 
-export interface ApiErrorBody {
+export type ApiErrorBody = {
   error: {
     message: string;
     field?: string;
   };
-}
+};
 
 /**
- * A note is an open follow-up only when the user recorded one:
- * either they chose the Follow-up type, or they wrote a next action.
+ * A note counts as an open follow-up only when the user recorded one:
+ * either they picked the Follow-up type, or they wrote a next action.
  */
 export function isOpenFollowUp(note: Pick<Note, 'type' | 'nextAction'>): boolean {
   return note.type === 'follow-up' || (note.nextAction ?? '').trim().length > 0;
+}
+
+export function isNoteType(value: unknown): value is NoteType {
+  return typeof value === 'string' && (NOTE_TYPES as readonly string[]).includes(value);
 }
