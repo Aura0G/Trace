@@ -22,11 +22,11 @@ function matchRoute(pathname: string): Route {
   if (path === '/notes/new') return { name: 'new-note' };
   if (path === '/projects') return { name: 'projects' };
   let match = /^\/projects\/([^/]+)$/.exec(path);
-  if (match) return { name: 'project', id: decodeURIComponent(match[1]) };
+  if (match?.[1]) return { name: 'project', id: decodeURIComponent(match[1]) };
   match = /^\/notes\/([^/]+)\/edit$/.exec(path);
-  if (match) return { name: 'edit-note', id: decodeURIComponent(match[1]) };
+  if (match?.[1]) return { name: 'edit-note', id: decodeURIComponent(match[1]) };
   match = /^\/notes\/([^/]+)$/.exec(path);
-  if (match) return { name: 'note', id: decodeURIComponent(match[1]) };
+  if (match?.[1]) return { name: 'note', id: decodeURIComponent(match[1]) };
   return { name: 'not-found' };
 }
 
