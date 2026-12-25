@@ -120,12 +120,16 @@ function newId(prefix: string): string {
   return `${prefix}_${randomBytes(6).toString('hex')}`;
 }
 
-/** Timestamps are strictly increasing per record so an edit always shows a newer time. */
-function nextTimestamp(previous?: string | null): string {
-  const now = Date.now();
-  const prev = previous ? Date.parse(previous) : Number.NaN;
-  const next = Number.isFinite(prev) && prev >= now ? prev + 1 : now;
-  return new Date(next).toISOString();
+/** Highest parseable timestamp anywhere in the data set; 0 when none exist. */
+function latestTimestamp(data: TraceData): number {
+  let latest = 0;
+  for (const record of [...data.projects, ...data.notes]) {
+    for (const stamp of [record.createdAt, record.updatedAt]) {
+      const parsed = Date.parse(stamp);
+      if (Number.isFinite(parsed) && parsed > latest) latest = parsed;
+    }
+  }
+  return latest;
 }
 
 function noteContentEquals(a: Note, b: Note): boolean {
@@ -164,6 +168,7 @@ export interface NoteListResult {
  */
 export class TraceStore {
   private data: TraceData;
+  private lastTimestamp: number;
   readonly filePath: string | null;
 
   constructor(options: TraceStoreOptions = {}) {
@@ -180,6 +185,21 @@ export class TraceStore {
       this.data = options.seed ?? seedData();
       if (this.filePath) this.persist(this.data);
     }
+    this.lastTimestamp = latestTimestamp(this.data);
+  }
+
+  /**
+   * Timestamps are strictly increasing across the whole store, so records
+   * created in the same millisecond still keep a deterministic order and an
+   * edit always shows a newer time than the value it replaces.
+   */
+  private nextTimestamp(previous?: string | null): string {
+    const now = Date.now();
+    const prev = previous ? Date.parse(previous) : Number.NaN;
+    const floor = Number.isFinite(prev) ? prev + 1 : 0;
+    const next = Math.max(now, floor, this.lastTimestamp + 1);
+    this.lastTimestamp = next;
+    return new Date(next).toISOString();
   }
 
   // ---------------------------------------------------------------- projects
@@ -210,7 +230,7 @@ export class TraceStore {
 
   createProject(rawInput: unknown): Project {
     const input = asObject(rawInput);
-    const timestamp = nextTimestamp();
+    const timestamp = this.nextTimestamp();
     const project: Project = {
       id: newId('prj'),
       name: singleLine(requiredText(input.name, 'name', 'Project name', LIMITS.projectName)),
@@ -246,7 +266,7 @@ export class TraceStore {
 
     if (projectContentEquals(current, candidate)) return current;
 
-    const updated: Project = { ...candidate, updatedAt: nextTimestamp(current.updatedAt) };
+    const updated: Project = { ...candidate, updatedAt: this.nextTimestamp(current.updatedAt) };
     this.replaceProject(updated);
     this.persist(this.data);
     return updated;
@@ -257,7 +277,7 @@ export class TraceStore {
     if (!current) throw new NotFoundError('Project not found.');
     if (current.archived) return current;
 
-    const timestamp = nextTimestamp(current.updatedAt);
+    const timestamp = this.nextTimestamp(current.updatedAt);
     const updated: Project = { ...current, archived: true, archivedAt: timestamp, updatedAt: timestamp };
     this.replaceProject(updated);
     this.persist(this.data);
@@ -273,7 +293,7 @@ export class TraceStore {
       ...current,
       archived: false,
       archivedAt: null,
-      updatedAt: nextTimestamp(current.updatedAt),
+      updatedAt: this.nextTimestamp(current.updatedAt),
     };
     this.replaceProject(updated);
     this.persist(this.data);
@@ -300,7 +320,7 @@ export class TraceStore {
     const projectId = requiredText(input.projectId, 'projectId', 'Project', 64);
     this.assertWritableProject(projectId);
 
-    const timestamp = nextTimestamp();
+    const timestamp = this.nextTimestamp();
     const note: Note = {
       id: newId('nte'),
       projectId,
@@ -358,7 +378,7 @@ export class TraceStore {
 
     if (noteContentEquals(current, candidate)) return current;
 
-    const timestamp = nextTimestamp(current.updatedAt);
+    const timestamp = this.nextTimestamp(current.updatedAt);
     const updated: Note = { ...candidate, updatedAt: timestamp };
     this.replaceNote(updated);
     this.touchProject(updated.projectId, timestamp);
