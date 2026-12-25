@@ -11,7 +11,7 @@ beforeAll(async () => {
   const store = new TraceStore({ filePath: null, seed: emptyData() });
   const app = createApp({ store, staticDir: null });
   await new Promise<void>((resolve) => {
-    server = app.listen(0, '127.0.0.1', () => resolve());
+    server = app.listen(0, () => resolve());
   });
   const address = server.address() as AddressInfo;
   baseUrl = `http://127.0.0.1:${address.port}`;
